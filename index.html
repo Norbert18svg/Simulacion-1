@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HMI - Simulación Horno Basculante 250kg</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600;800&display=swap');
+        
+        body {
+            background-color: #020617;
+            color: #e2e8f0;
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+        }
+        
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        
+        canvas {
+            display: block;
+            background: radial-gradient(circle at 40% 50%, #0f172a 0%, #020617 100%);
+        }
+
+        .panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(51, 65, 85, 0.6);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+        }
+
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 2px; }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px; width: 18px;
+            border-radius: 50%;
+            background: #f59e0b;
+            cursor: pointer;
+            margin-top: -7px;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+            border: 2px solid #fff;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 2px;
+        }
+        
+        .glow-text { text-shadow: 0 0 15px currentColor; }
+        .grid-bg {
+            background-size: 60px 60px;
+            background-image: 
+                linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+        }
+
+        .progress-bar-bg { background: #1e293b; border-radius: 4px; overflow: hidden; border: 1px solid #334155; }
+        .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #ea580c, #f59e0b); transition: width 0.1s; }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+    <!-- Header Técnico (SCADA) -->
+    <header class="bg-slate-950 border-b border-slate-800 p-2 px-6 flex justify-between items-center z-20 shadow-lg shadow-black">
+        <div class="flex items-center gap-4">
+            <div class="w-12 h-12 bg-gradient-to-br from-amber-500 to-orange-700 rounded-lg flex items-center justify-center font-bold text-2xl shadow-[0_0_20px_rgba(217,119,6,0.5)] border border-amber-400/50">
+                Al
+            </div>
+            <div>
+                <h1 class="text-xl font-extrabold text-white tracking-widest">HMI <span class="text-amber-500">PROYECTO MECÁNICO</span></h1>
+                <p class="text-xs text-slate-400 font-mono">MODELO CINEMÁTICO V2.2 | CORRECCIÓN DE VECTORES DE INERCIA | CARGA: 250 KG</p>
+            </div>
+        </div>
+        <div class="flex gap-4 font-mono text-sm">
+            <div class="flex flex-col items-end justify-center">
+                <span class="text-[10px] text-slate-500 uppercase tracking-widest">Estado del Sistema</span>
+                <span id="sys-status" class="text-emerald-400 font-bold glow-text text-base">OPERATIVO</span>
+            </div>
+            <div class="h-10 w-px bg-slate-800"></div>
+            <div class="flex flex-col items-end justify-center">
+                <span class="text-[10px] text-slate-500 uppercase tracking-widest">Temperatura Crisol</span>
+                <span class="text-orange-400 font-bold text-base">740.0 °C</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 relative flex overflow-hidden">
+        
+        <!-- Controles Lado Izquierdo -->
+        <aside class="w-80 panel z-10 flex flex-col m-4 rounded-xl overflow-hidden">
+            <div class="bg-slate-900 p-4 border-b border-slate-700 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+                    <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    Consola de Mando
+                </h2>
+                <div class="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.8)] animate-pulse"></div>
+            </div>
+            
+            <div class="p-5 flex-1 overflow-y-auto space-y-6">
+                <!-- Botonera -->
+                <div class="flex gap-2">
+                    <button id="btn-play" class="flex-1 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white py-3 rounded text-sm font-bold shadow-[0_0_15px_rgba(217,119,6,0.4)] transition-all flex justify-center items-center gap-2 uppercase tracking-wider">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z"></path></svg> 
+                        Iniciar Vuelco
+                    </button>
+                    <button id="btn-reset" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 px-4 rounded flex items-center justify-center transition-colors shadow-lg" title="Reiniciar Sistema">
+                        <svg class="w-5 h-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    </button>
+                </div>
+                
+                <div class="bg-slate-900/50 p-4 rounded-lg border border-slate-800 space-y-5">
+                    <!-- Slider Ángulo -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-2 text-slate-400 font-mono">
+                            <span class="uppercase tracking-widest text-[10px]">Posición Eje (°)</span>
+                            <span id="slider-val" class="text-amber-400 font-bold text-sm bg-slate-900 px-2 rounded border border-slate-700">0.0°</span>
+                        </div>
+                        <input type="range" id="angle-slider" min="0" max="90" value="0" step="0.1">
+                    </div>
+
+                    <!-- Slider Velocidad VDF -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-2 text-slate-400 font-mono">
+                            <span class="uppercase tracking-widest text-[10px]">Variador (RPM)</span>
+                            <span id="speed-val" class="text-emerald-400 font-bold text-sm bg-slate-900 px-2 rounded border border-slate-700">0.33</span>
+                        </div>
+                        <input type="range" id="speed-slider" min="0.1" max="1.5" value="0.33" step="0.01">
+                    </div>
+                </div>
+
+                <!-- Capas Visuales -->
+                <div class="space-y-3 pt-2">
+                    <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-700 pb-1">Filtros de Renderizado</h3>
+                    <label class="flex items-center gap-3 cursor-pointer group">
+                        <input type="checkbox" id="toggle-vectors" checked class="w-4 h-4 rounded border-slate-600 text-amber-500 focus:ring-amber-500 bg-slate-800">
+                        <span class="text-sm text-slate-300 group-hover:text-white transition-colors">Vectores de Fuerza (CG)</span>
+                    </label>
+                    <label class="flex items-center gap-3 cursor-pointer group">
+                        <input type="checkbox" id="toggle-internals" checked class="w-4 h-4 rounded border-slate-600 text-amber-500 focus:ring-amber-500 bg-slate-800">
+                        <span class="text-sm text-slate-300 group-hover:text-white transition-colors">Sección Refractario (Corte)</span>
+                    </label>
+                </div>
+                
+                <div class="mt-auto pt-6">
+                    <button id="btn-estop" class="w-full bg-red-600/90 hover:bg-red-500 text-white py-3 rounded-lg text-sm font-black shadow-[0_0_20px_rgba(220,38,38,0.5)] transition-all border border-red-400/50 uppercase tracking-widest">
+                        Parada de Emergencia
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Canvas Central -->
+        <div class="flex-1 relative grid-bg" id="canvas-container">
+            <canvas id="simCanvas" class="absolute inset-0 w-full h-full"></canvas>
+            
+            <!-- Overlay Info (Bottom Center) -->
+            <div class="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900/80 backdrop-blur border border-slate-700 px-6 py-3 rounded-full flex gap-8 shadow-2xl pointer-events-none">
+                <div class="flex flex-col items-center">
+                    <span class="text-[10px] text-slate-400 font-mono tracking-widest uppercase">Masa en Crisol</span>
+                    <span id="hud-mass" class="text-lg font-bold text-white font-mono">250.0 kg</span>
+                </div>
+                <div class="w-px bg-slate-700"></div>
+                <div class="flex flex-col items-center">
+                    <span class="text-[10px] text-slate-400 font-mono tracking-widest uppercase">Volumen Vertido</span>
+                    <span id="hud-vol" class="text-lg font-bold text-emerald-400 font-mono">0.0 L</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Telemetría Lado Derecho -->
+        <aside class="w-80 panel z-10 flex flex-col m-4 rounded-xl overflow-hidden">
+            <div class="bg-slate-900 p-4 border-b border-slate-700">
+                <h2 class="text-sm font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+                    <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    Análisis en Tiempo Real
+                </h2>
+            </div>
+            
+            <div class="p-5 flex-1 flex flex-col gap-6 overflow-y-auto font-mono text-sm">
+                
+                <!-- Progreso de Llenado del Balde -->
+                <div>
+                    <div class="flex justify-between items-end mb-2">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-widest">Nivel de Lingotera</span>
+                        <span id="fill-percent" class="text-sm font-bold text-amber-500">0%</span>
+                    </div>
+                    <div class="progress-bar-bg h-3">
+                        <div id="fill-bar" class="progress-bar-fill w-0"></div>
+                    </div>
+                </div>
+
+                <!-- Datos de Dinámica de Fluidos -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-slate-800/80 p-3 rounded-lg border border-slate-700 shadow-inner">
+                        <span class="block text-[10px] text-slate-500 uppercase tracking-widest mb-1">Caudal (Q)</span>
+                        <div class="flex items-end gap-1">
+                            <span id="data-flow" class="text-xl text-emerald-400 font-bold glow-text">0.00</span>
+                            <span class="text-xs text-slate-400 mb-1">L/s</span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-800/80 p-3 rounded-lg border border-slate-700 shadow-inner">
+                        <span class="block text-[10px] text-slate-500 uppercase tracking-widest mb-1">Velocidad (v)</span>
+                        <div class="flex items-end gap-1">
+                            <span id="data-vel" class="text-xl text-amber-400 font-bold">0.00</span>
+                            <span class="text-xs text-slate-400 mb-1">m/s</span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-800/80 p-3 rounded-lg border border-slate-700 shadow-inner col-span-2 flex justify-between items-center">
+                        <div>
+                            <span class="block text-[10px] text-slate-500 uppercase tracking-widest mb-1">Torque Resistente Eje</span>
+                            <div class="flex items-end gap-1">
+                                <span id="data-torque" class="text-2xl text-red-400 font-bold glow-text">0.0</span>
+                                <span class="text-xs text-slate-400 mb-1">N·m</span>
+                            </div>
+                        </div>
+                        <svg class="w-8 h-8 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    </div>
+                </div>
+
+                <hr class="border-slate-800">
+
+                <!-- Gráfica -->
+                <div class="flex-1 min-h-[160px] flex flex-col">
+                    <span class="block text-[10px] text-slate-400 uppercase tracking-widest mb-2">Torsión en Eje vs Ángulo</span>
+                    <div class="flex-1 bg-slate-950 border border-slate-800 rounded-lg relative overflow-hidden shadow-inner">
+                        <canvas id="chartCanvas" class="absolute inset-0 w-full h-full"></canvas>
+                        <div class="absolute inset-0 bg-gradient-to-t from-slate-900/50 to-transparent pointer-events-none"></div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <script>
+        // --- 1. CONFIGURACIÓN DEL MOTOR Y FÍSICAS ---
+        const ENGINE = {
+            maxAngle: 90,
+            densityAl: 2.38, // kg/L (Aluminio líquido A356 a 740°C)
+            totalMassMax: 250, // kg
+            maxVolume: 105.04, // Litros (250 / 2.38)
+            targetRPM: 0.33,
+            g: 9.81,
+            scale: 2.8, // Escala de dibujo
+            isAutoPlaying: false,
+            isEStop: false,
+            dt: 0
+        };
+
+        // Estado Dinámico
+        let sys = {
+            angle: 0,
+            flowRate: 0, 
+            torque: 0,
+            pouredVolume: 0, // Volumen que ya cayó al balde
+            lastTimestamp: performance.now(),
+            runTime: 0
+        };
+        
+        // --- 2. GESTIÓN DEL DOM ---
+        const DOM = {
+            canvas: document.getElementById('simCanvas'),
+            ctx: document.getElementById('simCanvas').getContext('2d'),
+            chart: document.getElementById('chartCanvas'),
+            chartCtx: document.getElementById('chartCanvas').getContext('2d'),
+            
+            btnPlay: document.getElementById('btn-play'),
+            btnReset: document.getElementById('btn-reset'),
+            btnEstop: document.getElementById('btn-estop'),
+            sliderAngle: document.getElementById('angle-slider'),
+            sliderSpeed: document.getElementById('speed-slider'),
+            
+            valAngle: document.getElementById('slider-val'),
+            valSpeed: document.getElementById('speed-val'),
+            status: document.getElementById('sys-status'),
+            dataFlow: document.getElementById('data-flow'),
+            dataVel: document.getElementById('data-vel'),
+            dataTorque: document.getElementById('data-torque'),
+            hudMass: document.getElementById('hud-mass'),
+            hudVol: document.getElementById('hud-vol'),
+            
+            fillPercentText: document.getElementById('fill-percent'),
+            fillBar: document.getElementById('fill-bar'),
+            chkVector: document.getElementById('toggle-vectors'),
+            chkInt: document.getElementById('toggle-internals')
+        };
+
+        // Geometría del Horno (Escalado) - Origen (0,0) en Labio
+        const s = ENGINE.scale;
+        const CRUCIBLE = [
+            {x: -15, y: 15}, {x: -30, y: 0}, {x: -95, y: 0}, 
+            {x: -95, y: 110}, {x: 0, y: 110}, {x: 10, y: 90}, 
+            {x: -5, y: 20}
+        ].map(p => ({x: p.x * s, y: p.y * s}));
+
+        // --- 3. SISTEMA DE SALPICADURAS (Partículas) ---
+        class SplashSystem {
+            constructor() {
+                this.particles = [];
+            }
+            emitSplash(x, y, intensity) {
+                const count = Math.floor(intensity * 4);
+                for(let i=0; i<count; i++) {
+                    // Gotas de aluminio
+                    this.particles.push({
+                        x: x + (Math.random() - 0.5) * 25,
+                        y: y,
+                        vx: (Math.random() - 0.5) * 80,
+                        vy: -(Math.random() * 80 + 30),
+                        life: 1.0,
+                        size: Math.random() * 3 + 2,
+                        type: 'drop'
+                    });
+                    
+                    // Chispas (Dross/Óxido brillante)
+                    if (Math.random() > 0.6) {
+                        this.particles.push({
+                            x: x + (Math.random() - 0.5) * 30,
+                            y: y,
+                            vx: (Math.random() - 0.5) * 150,
+                            vy: -(Math.random() * 120 + 50),
+                            life: 1.0,
+                            size: Math.random() * 2 + 1,
+                            type: 'spark'
+                        });
+                    }
+                }
+            }
+            update(dt) {
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    let p = this.particles[i];
+                    p.vy += 900 * dt; // Gravedad
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= dt * (p.type === 'drop' ? 2 : 1.5);
+                    if (p.life <= 0) this.particles.splice(i, 1);
+                }
+            }
+            draw(ctx) {
+                ctx.beginPath();
+                for (let p of this.particles) {
+                    ctx.globalAlpha = p.life;
+                    if (p.type === 'drop') {
+                        ctx.fillStyle = '#f97316';
+                        ctx.shadowBlur = 5;
+                        ctx.shadowColor = '#ea580c';
+                    } else {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.shadowBlur = 12;
+                        ctx.shadowColor = '#fef08a';
+                    }
+                    ctx.moveTo(p.x, p.y);
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath(); // Reset
+                }
+                ctx.globalAlpha = 1.0;
+                ctx.shadowBlur = 0;
+            }
+        }
+        const splasher = new SplashSystem();
+
+        // --- 4. SISTEMA GRÁFICO (Chart) ---
+        const chartData = [];
+        function updateChart(angle, torque) {
+            chartData.push({a: angle, t: torque});
+            if (chartData.length > 200) chartData.shift();
+
+            const c = DOM.chart;
+            const ctx = DOM.chartCtx;
+            c.width = c.clientWidth; c.height = c.clientHeight;
+            ctx.clearRect(0, 0, c.width, c.height);
+            
+            // Retícula base
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, c.height/2); ctx.lineTo(c.width, c.height/2);
+            for(let i=1; i<4; i++) {
+                ctx.moveTo((c.width/4)*i, 0); ctx.lineTo((c.width/4)*i, c.height);
+            }
+            ctx.stroke();
+
+            // Curva de Torque
+            ctx.beginPath();
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2;
+            let maxT = 1200; // N.m escala
+            
+            for(let i=0; i<chartData.length; i++) {
+                let d = chartData[i];
+                let x = (d.a / 90) * c.width;
+                let y = c.height - ((d.t + maxT/2) / maxT) * c.height;
+                if(i===0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+
+        // --- 5. FUNCIONES DE DIBUJO ---
+        function resize() {
+            DOM.canvas.width = DOM.canvas.parentElement.clientWidth;
+            DOM.canvas.height = DOM.canvas.parentElement.clientHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function drawMechanics(ctx, cx, cy, angleRad) {
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            // Pilar Estructural Fijo
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(-25, -25, 120, 400); 
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(-20, -20, 110, 390);
+
+            // Chumacera Industrial
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.roundRect(-40, -40, 80, 80, 10);
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Alojamiento del rodamiento
+            ctx.beginPath();
+            ctx.arc(0, 0, 30, 0, Math.PI*2);
+            ctx.fillStyle = '#475569';
+            ctx.fill();
+            ctx.stroke();
+
+            // Eje Principal Rotativo Ø50mm
+            ctx.rotate(angleRad); // Gira con el horno
+            ctx.beginPath();
+            ctx.arc(0, 0, 15, 0, Math.PI*2);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fill();
+            
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath(); ctx.arc(0, 10, 3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(0, -10, 3, 0, Math.PI*2); ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawFurnace(ctx, cx, cy, angleRad) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(angleRad);
+
+            // Carcasa Exterior
+            const shell = [
+                {x: 0, y: 0}, {x: -35, y: 18}, {x: -45, y: -25}, 
+                {x: -125, y: -25}, {x: -125, y: 145}, {x: 25, y: 145}, 
+                {x: 35, y: 115}, {x: 10, y: 20}
+            ].map(p => ({x: p.x * s, y: p.y * s}));
+
+            ctx.beginPath();
+            ctx.moveTo(shell[0].x, shell[0].y);
+            for(let i=1; i<shell.length; i++) ctx.lineTo(shell[i].x, shell[i].y);
+            ctx.closePath();
+            
+            let grad = ctx.createLinearGradient(-100, 0, 50, 0);
+            grad.addColorStop(0, '#1e293b');
+            grad.addColorStop(0.5, '#475569');
+            grad.addColorStop(1, '#0f172a');
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            if (DOM.chkInt.checked) {
+                // Aislante (Manta Fibra)
+                ctx.beginPath();
+                ctx.moveTo(CRUCIBLE[0].x - 12, CRUCIBLE[0].y - 12);
+                for(let i=1; i<CRUCIBLE.length; i++) ctx.lineTo(CRUCIBLE[i].x - 12, CRUCIBLE[i].y + 12);
+                ctx.fillStyle = '#94a3b8';
+                ctx.fill();
+
+                // Ladrillo Alta Alúmina
+                ctx.beginPath();
+                ctx.moveTo(CRUCIBLE[0].x, CRUCIBLE[0].y);
+                for(let i=1; i<CRUCIBLE.length; i++) ctx.lineTo(CRUCIBLE[i].x, CRUCIBLE[i].y);
+                ctx.closePath();
+                ctx.fillStyle = '#1c1917';
+                ctx.fill();
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // Posiciona el Balde a la DERECHA del horno y calcula llenado
+        function drawBucketAndGetFillLevel(ctx, cx, cy) {
+            let moldX = cx + 240; // <-- CORRECCIÓN: Lingotera a la derecha
+            let moldY = cy + 280; 
+            let moldW = 140;
+            let moldH = 180;
+
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(moldX - moldW/2 - 10, moldY, moldW + 20, moldH + 10, 5);
+            ctx.fill();
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(moldX - moldW/2, moldY, moldW, moldH);
+
+            let fillPercent = sys.pouredVolume / ENGINE.maxVolume;
+            if (fillPercent > 1) fillPercent = 1;
+            
+            let liquidHeight = moldH * fillPercent;
+            let liquidY = moldY + moldH - liquidHeight;
+
+            if (fillPercent > 0) {
+                let grad = ctx.createLinearGradient(0, liquidY, 0, moldY + moldH);
+                grad.addColorStop(0, '#fef08a');
+                grad.addColorStop(0.1, '#f97316');
+                grad.addColorStop(1, '#9a3412');
+                
+                ctx.fillStyle = grad;
+                ctx.fillRect(moldX - moldW/2, liquidY, moldW, liquidHeight);
+                
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#ea580c';
+                ctx.fillStyle = '#f97316';
+                ctx.fillRect(moldX - moldW/2, liquidY, moldW, 4);
+                ctx.shadowBlur = 0;
+            }
+
+            return { x: moldX, surfY: liquidY, maxFill: fillPercent >= 1 };
+        }
+
+        function drawMoltenMetalAndStream(ctx, cx, cy, angleRad, moldData) {
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            // --- 1. METAL DENTRO DEL HORNO ---
+            let volumeRemainingRatio = 1 - (sys.pouredVolume / ENGINE.maxVolume);
+            let depthBase = (120 * s) - ((120*s - (-20)) * (1 - volumeRemainingRatio)); 
+            
+            let fluidY = depthBase - (sys.angle * s * 1.3);
+            if (fluidY < -30) fluidY = -30;
+
+            // CG
+            let cgX = -50 * s; 
+            let cgY = fluidY + (120*s - fluidY)/2; 
+
+            let rotCgX = cgX * Math.cos(angleRad) - cgY * Math.sin(angleRad);
+            let rotCgY = cgX * Math.sin(angleRad) + cgY * Math.cos(angleRad);
+
+            ctx.save();
+            ctx.rotate(angleRad);
+            ctx.beginPath();
+            ctx.moveTo(CRUCIBLE[0].x, CRUCIBLE[0].y);
+            for(let i=1; i<CRUCIBLE.length; i++) ctx.lineTo(CRUCIBLE[i].x, CRUCIBLE[i].y);
+            ctx.closePath();
+            ctx.clip(); 
+
+            ctx.rotate(-angleRad); 
+            let tGrad = ctx.createLinearGradient(0, fluidY, 0, fluidY + 200);
+            tGrad.addColorStop(0, '#fef08a'); 
+            tGrad.addColorStop(0.1, '#f97316'); 
+            tGrad.addColorStop(1, '#9a3412'); 
+
+            ctx.fillStyle = tGrad;
+            ctx.fillRect(-1000, fluidY, 2000, 1000);
+            
+            ctx.strokeStyle = '#7c2d12';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(-1000, fluidY); ctx.lineTo(1000, fluidY); ctx.stroke();
+            ctx.restore();
+
+            let currentMass = ENGINE.totalMassMax * volumeRemainingRatio;
+            // Torque se toma en valor absoluto (es torque de resistencia al motor)
+            sys.torque = Math.abs((rotCgX / 1000) * (currentMass * ENGINE.g)); 
+
+            // --- 2. VENA LÍQUIDA CONTINUA (HACIA ADELANTE/DERECHA) ---
+            if (sys.angle > 15 && volumeRemainingRatio > 0) {
+                let intensity = Math.min((sys.angle - 15) / 20, 1.0);
+                if (sys.angle > 80) intensity = (90 - sys.angle) / 10; 
+                
+                sys.flowRate = intensity * 4.0; 
+                
+                if (sys.flowRate > 0 && !moldData.maxFill) {
+                    let lipX = CRUCIBLE[0].x * Math.cos(angleRad) - CRUCIBLE[0].y * Math.sin(angleRad);
+                    let lipY = CRUCIBLE[0].x * Math.sin(angleRad) + CRUCIBLE[0].y * Math.cos(angleRad);
+                    
+                    let targetX = moldData.x - cx;
+                    let targetY = moldData.surfY - cy;
+                    let streamWidth = 8 + (intensity * 14);
+
+                    // FÍSICA CORREGIDA: Vena con inercia lanzada hacia ADELANTE (Derecha)
+                    let throwDist = 30 + (intensity * 90); 
+                    
+                    // Vector positivo para la derecha
+                    let dirX = Math.cos(angleRad * 0.85); 
+                    let dirY = Math.sin(angleRad); 
+
+                    // Puntos de control Curva Bezier
+                    let cp1X = lipX + dirX * throwDist;
+                    let cp1Y = lipY + dirY * throwDist;
+                    
+                    // Gravedad tira en Y
+                    let cp2X = targetX - (targetX - cp1X) * 0.2; 
+                    let cp2Y = targetY - 140; 
+
+                    // Dibujo tipo Trazo Grueso Fotorrealista (Mejor que Polígono)
+                    ctx.beginPath();
+                    ctx.moveTo(lipX, lipY);
+                    ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, targetX, targetY);
+                    
+                    ctx.lineWidth = streamWidth;
+                    ctx.strokeStyle = '#f97316';
+                    ctx.lineCap = 'round';
+                    ctx.shadowBlur = 25;
+                    ctx.shadowColor = '#ea580c';
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+
+                    // Núcleo caliente blanco-amarillo del metal
+                    ctx.beginPath();
+                    ctx.moveTo(lipX, lipY);
+                    ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, targetX, targetY);
+                    ctx.strokeStyle = '#fef08a';
+                    ctx.lineWidth = streamWidth * 0.35;
+                    ctx.globalAlpha = 0.9;
+                    ctx.stroke();
+                    ctx.globalAlpha = 1.0;
+
+                    // Salpicaduras en destino
+                    splasher.emitSplash(targetX + cx, targetY + cy, intensity);
+                }
+            } else {
+                sys.flowRate = 0;
+            }
+
+            ctx.restore();
+
+            // --- 3. VECTORES FÍSICOS ---
+            if (DOM.chkVector.checked) {
+                ctx.save();
+                ctx.translate(cx, cy);
+                
+                ctx.beginPath(); ctx.arc(rotCgX, rotCgY, 7, 0, Math.PI*2);
+                ctx.fillStyle = '#fde047'; ctx.fill(); ctx.stroke();
+
+                ctx.beginPath(); ctx.moveTo(rotCgX, rotCgY); ctx.lineTo(rotCgX, rotCgY + 80);
+                ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 3;
+                ctx.lineTo(rotCgX - 5, rotCgY + 70); ctx.moveTo(rotCgX, rotCgY + 80); ctx.lineTo(rotCgX + 5, rotCgY + 70); ctx.stroke();
+
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(rotCgX, 0);
+                ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 2; ctx.stroke();
+
+                ctx.fillStyle = '#fde047'; ctx.font = '11px monospace'; ctx.fillText("CG (Var)", rotCgX - 60, rotCgY);
+                ctx.fillStyle = '#ef4444'; ctx.fillText(`W = ${(currentMass).toFixed(1)} kg`, rotCgX + 10, rotCgY + 60);
+
+                ctx.restore();
+            }
+        }
+
+        // --- BUCLE PRINCIPAL ---
+        function loop(timestamp) {
+            ENGINE.dt = (timestamp - sys.lastTimestamp) / 1000;
+            if (ENGINE.dt > 0.1) ENGINE.dt = 0.1;
+            sys.lastTimestamp = timestamp;
+
+            if (ENGINE.isAutoPlaying && !ENGINE.isEStop) {
+                let rpm = parseFloat(DOM.sliderSpeed.value);
+                let degPerSec = rpm * 6;
+                
+                if (sys.angle < ENGINE.maxAngle) {
+                    sys.angle += degPerSec * ENGINE.dt;
+                    if (sys.angle > ENGINE.maxAngle) sys.angle = ENGINE.maxAngle;
+                    DOM.sliderAngle.value = sys.angle;
+                } else if (sys.pouredVolume >= ENGINE.maxVolume) {
+                    togglePlay(false);
+                }
+            }
+
+            if (sys.flowRate > 0 && sys.pouredVolume < ENGINE.maxVolume) {
+                sys.pouredVolume += sys.flowRate * ENGINE.dt;
+                if (sys.pouredVolume > ENGINE.maxVolume) sys.pouredVolume = ENGINE.maxVolume;
+            }
+
+            // CORRECCIÓN LAYOUT: Centro de pivote corrido a la Izquierda para dar espacio
+            const cx = DOM.canvas.width * 0.35; 
+            const cy = DOM.canvas.height * 0.30; 
+            const angleRad = sys.angle * Math.PI / 180;
+
+            DOM.ctx.clearRect(0, 0, DOM.canvas.width, DOM.canvas.height);
+            let moldData = drawBucketAndGetFillLevel(DOM.ctx, cx, cy);
+            drawMechanics(DOM.ctx, cx, cy, angleRad);
+            drawFurnace(DOM.ctx, cx, cy, angleRad);
+            drawMoltenMetalAndStream(DOM.ctx, cx, cy, angleRad, moldData);
+            
+            splasher.update(ENGINE.dt);
+            splasher.draw(DOM.ctx);
+
+            updateHUD();
+            updateChart(sys.angle, sys.torque);
+
+            requestAnimationFrame(loop);
+        }
+
+        function updateHUD() {
+            DOM.valAngle.textContent = sys.angle.toFixed(1) + '°';
+            
+            let massRemaining = ENGINE.totalMassMax * (1 - (sys.pouredVolume / ENGINE.maxVolume));
+            DOM.hudMass.textContent = massRemaining.toFixed(1) + ' kg';
+            DOM.hudVol.textContent = sys.pouredVolume.toFixed(1) + ' L';
+            
+            let p = (sys.pouredVolume / ENGINE.maxVolume) * 100;
+            DOM.fillPercentText.textContent = p.toFixed(1) + '%';
+            DOM.fillBar.style.width = p + '%';
+
+            DOM.dataFlow.textContent = sys.flowRate.toFixed(2);
+            let vel = sys.flowRate > 0 ? (sys.flowRate / 3.14).toFixed(2) : "0.00"; 
+            DOM.dataVel.textContent = vel;
+            DOM.dataVel.className = vel > 0.5 ? "text-xl text-red-500 font-bold glow-text" : "text-xl text-amber-400 font-bold";
+            DOM.dataTorque.textContent = sys.torque.toFixed(1);
+
+            if (ENGINE.isEStop) return; 
+            if (p >= 100) {
+                DOM.status.textContent = "COLADA FINALIZADA";
+                DOM.status.className = "text-cyan-400 font-bold glow-text text-base";
+            } else if (ENGINE.isAutoPlaying) {
+                DOM.status.textContent = "VERTIENDO METAL";
+                DOM.status.className = "text-amber-400 font-bold glow-text text-base animate-pulse";
+            } else {
+                DOM.status.textContent = "SISTEMA OPERATIVO";
+                DOM.status.className = "text-emerald-400 font-bold glow-text text-base";
+            }
+        }
+
+        function togglePlay(forceState) {
+            ENGINE.isAutoPlaying = forceState !== undefined ? forceState : !ENGINE.isAutoPlaying;
+            if (ENGINE.isAutoPlaying) {
+                DOM.btnPlay.innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z"></path></svg> Pausar Operación';
+                DOM.btnPlay.classList.replace('from-amber-600', 'from-red-700');
+                DOM.btnPlay.classList.replace('to-orange-600', 'to-red-600');
+            } else {
+                DOM.btnPlay.innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z"></path></svg> Iniciar Vuelco';
+                DOM.btnPlay.classList.replace('from-red-700', 'from-amber-600');
+                DOM.btnPlay.classList.replace('to-red-600', 'to-orange-600');
+            }
+        }
+
+        DOM.sliderAngle.addEventListener('input', (e) => {
+            sys.angle = parseFloat(e.target.value);
+            togglePlay(false);
+            ENGINE.isEStop = false;
+        });
+
+        DOM.sliderSpeed.addEventListener('input', (e) => {
+            DOM.valSpeed.textContent = parseFloat(e.target.value).toFixed(2);
+        });
+
+        DOM.btnPlay.addEventListener('click', () => {
+            if (ENGINE.isEStop) return;
+            if (sys.angle >= ENGINE.maxAngle || sys.pouredVolume >= ENGINE.maxVolume) {
+                sys.angle = 0; sys.pouredVolume = 0; DOM.sliderAngle.value = 0;
+            }
+            togglePlay();
+        });
+
+        DOM.btnReset.addEventListener('click', () => {
+            togglePlay(false);
+            ENGINE.isEStop = false;
+            sys.angle = 0; sys.pouredVolume = 0; sys.flowRate = 0;
+            DOM.sliderAngle.value = 0;
+            splasher.particles = [];
+            chartData.length = 0;
+            document.body.style.boxShadow = "none";
+            DOM.status.textContent = "SISTEMA RESETEADO";
+            DOM.status.className = "text-emerald-400 font-bold glow-text text-base";
+        });
+
+        DOM.btnEstop.addEventListener('click', () => {
+            ENGINE.isEStop = true;
+            togglePlay(false);
+            DOM.status.textContent = "PARADA DE EMERGENCIA";
+            DOM.status.className = "text-red-500 font-black glow-text text-base animate-pulse";
+            document.body.style.boxShadow = "inset 0 0 150px rgba(220, 38, 38, 0.4)";
+        });
+
+        requestAnimationFrame(loop);
+
+    </script>
+</body>
+</html>
